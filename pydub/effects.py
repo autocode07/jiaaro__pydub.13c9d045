@@ -196,22 +196,39 @@ def invert_phase(seg, channels=(1, 1)):
     channels- specifies which channel (left or right) to reverse the phase of.
     Note that mono AudioSegments will become stereo.
     """
-    if channels == (1, 1):
-        inverted = audioop.mul(seg._data, seg.sample_width, -1.0)  
-        return seg._spawn(data=inverted)
-    
+    if seg.channels == 1:
+        # Convert mono to stereo - use the same audio for both channels initially
+        left = right = seg
+    elif seg.channels == 2:
+        # Split stereo into left and right channels
+        left, right = seg.split_to_mono()
     else:
-        if seg.channels == 2:
-            left, right = seg.split_to_mono()
-        else:
-            raise Exception("Can't implicitly convert an AudioSegment with " + str(seg.channels) + " channels to stereo.")
-            
-        if channels == (1, 0):    
-            left = left.invert_phase()
-        else:
-            right = right.invert_phase()
+        # For more than 2 channels, just work with first two
+        mono_channels = seg.split_to_mono()
+        left = mono_channels[0]
+        right = mono_channels[1] if len(mono_channels) > 1 else mono_channels[0]
+    
+    # Apply phase inversion (multiply by -1) to specified channels
+    if channels[0]:  # Invert left channel
+        left_data = audioop.mul(left._data, left.sample_width, -1.0)
+    else:
+        left_data = left._data
         
-        return seg.from_mono_audiosegments(left, right)
+    if channels[1]:  # Invert right channel  
+        right_data = audioop.mul(right._data, right.sample_width, -1.0)
+    else:
+        right_data = right._data
+    
+    # Convert to stereo format
+    left_data = audioop.tostereo(left_data, left.sample_width, 1, 0)
+    right_data = audioop.tostereo(right_data, right.sample_width, 0, 1)
+    
+    # Combine left and right channels
+    output = audioop.add(left_data, right_data, seg.sample_width)
+    
+    return seg._spawn(data=output,
+                      overrides={'channels': 2,
+                                'frame_width': 2 * seg.sample_width})
         
 
 
