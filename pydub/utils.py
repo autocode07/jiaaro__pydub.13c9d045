@@ -194,32 +194,14 @@ def get_prober_name():
 
 
 def mediainfo(filepath):
-    """Return dictionary with media info(codec, duration, size, bitrate...) from filepath
-    """
-
-    from .audio_segment import AudioSegment
-
-    prober = get_prober_name()
-    command_args = [
-        "-v", "quiet",
-        "-show_format",
-        "-show_streams",
-        filepath
-    ]
-
-    command = [prober, '-of', 'old'] + command_args
-    res = Popen(command, stdout=PIPE)
+    info = {}
     output = res.communicate()[0].decode("utf-8")
+
+    rgx = re.compile(r"(?:(?P<inner_dict>.*?):)?(?P<key>.*?)\=(?P<value>.*?)$")
 
     if res.returncode != 0:
         command = [prober] + command_args
         output = Popen(command, stdout=PIPE).communicate()[0].decode("utf-8")
-
-    rgx = re.compile(r"(?:(?P<inner_dict>.*?):)?(?P<key>.*?)\=(?P<value>.*?)$")
-    info = {}
-
-    if sys.platform == 'win32':
-        output = output.replace("\r", "")
 
     for line in output.split("\n"):
         # print(line)
@@ -237,5 +219,23 @@ def mediainfo(filepath):
                 info[inner_dict][key] = value
             else:
                 info[key] = value
+    """Return dictionary with media info(codec, duration, size, bitrate...) from filepath
+    """
+    res = Popen(command, stdout=PIPE)
+
+    command = [prober, '-of', 'old'] + command_args
+
+    if sys.platform == 'win32':
+        output = output.replace("\r", "")
+
+    from .audio_segment import AudioSegment
 
     return info
+    command_args = [
+        "-v", "quiet",
+        "-show_format",
+        "-show_streams",
+        filepath
+    ]
+
+    prober = get_prober_name()
