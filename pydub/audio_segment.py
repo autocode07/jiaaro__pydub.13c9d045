@@ -210,12 +210,6 @@ class AudioSegment(object):
     def array_type(self):
         return get_array_type(self.sample_width * 8)
 
-    def __len__(self):
-        """
-        returns the length of this audio segment in milliseconds
-        """
-        return round(1000 * (self.frame_count() / self.frame_rate))
-
     def __eq__(self, other):
         try:
             return self._data == other._data
@@ -305,24 +299,6 @@ class AudioSegment(object):
                             "each other")
         else:
             return self.apply_gain(-arg)
-
-    def __mul__(self, arg):
-        """
-        If the argument is an AudioSegment, overlay the multiplied audio
-        segment.
-
-        If it's a number, just use the string multiply operation to repeat the
-        audio.
-
-        The following would return an AudioSegment that contains the
-        audio of audio_seg eight times
-
-        `audio_seg * 8`
-        """
-        if isinstance(arg, AudioSegment):
-            return self.overlay(arg, position=0, loop=True)
-        else:
-            return self._spawn(data=self._data * arg)
 
     def _spawn(self, data, overrides={}):
         """
@@ -425,97 +401,6 @@ class AudioSegment(object):
             sample_width=sample_width,
             frame_rate=frame_rate,
         )
-
-    @classmethod
-    def from_file(cls, file, format=None, codec=None, parameters=None, **kwargs):
-        orig_file = file
-        file = _fd_or_path_or_tempfile(file, 'rb', tempfile=False)
-
-        if format:
-            format = format.lower()
-            format = AUDIO_FILE_EXT_ALIASES.get(format, format)
-
-        def is_format(f):
-            f = f.lower()
-            if format == f:
-                return True
-            if isinstance(orig_file, basestring):
-                return orig_file.lower().endswith(".{0}".format(f))
-            return False
-
-        if is_format("wav"):
-            try:
-                return cls._from_safe_wav(file)
-            except:
-                file.seek(0)
-        elif is_format("raw") or is_format("pcm"):
-            sample_width = kwargs['sample_width']
-            frame_rate = kwargs['frame_rate']
-            channels = kwargs['channels']
-            metadata = {
-                'sample_width': sample_width,
-                'frame_rate': frame_rate,
-                'channels': channels,
-                'frame_width': channels * sample_width
-            }
-            return cls(data=file.read(), metadata=metadata)
-
-        input_file = NamedTemporaryFile(mode='wb', delete=False)
-        try:
-            input_file.write(file.read())
-        except(OSError):
-            input_file.flush()
-            input_file.close()
-            input_file = NamedTemporaryFile(mode='wb', delete=False, buffering=2**31-1)
-            file = open(orig_file, buffering=2**13-1, mode='rb')
-            reader = file.read(2**31-1)
-            while reader:
-                input_file.write(reader)
-                reader = file.read(2**31-1)
-        input_file.flush()
-
-        output = NamedTemporaryFile(mode="rb", delete=False)
-
-        conversion_command = [cls.converter,
-                              '-y',  # always overwrite existing files
-                              ]
-
-        # If format is not defined
-        # ffmpeg/avconv will detect it automatically
-        if format:
-            conversion_command += ["-f", format]
-
-        if codec:
-            # force audio decoder
-            conversion_command += ["-acodec", codec]
-
-        conversion_command += [
-            "-i", input_file.name,  # input_file options (filename last)
-            "-vn",  # Drop any video streams if there are any
-            "-f", "wav",  # output options (filename last)
-            output.name
-        ]
-
-        if parameters is not None:
-            # extend arguments with arbitrary set
-            conversion_command.extend(parameters)
-
-        log_conversion(conversion_command)
-
-        p = subprocess.Popen(conversion_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        p_out, p_err = p.communicate()
-
-        if p.returncode != 0:
-            raise CouldntDecodeError("Decoding failed. ffmpeg returned error code: {0}\n\nOutput from ffmpeg/avlib:\n\n{1}".format(p.returncode, p_err))
-
-        obj = cls._from_safe_wav(output)
-
-        input_file.close()
-        output.close()
-        os.unlink(input_file.name)
-        os.unlink(output.name)
-
-        return obj
 
     @classmethod
     def from_mp3(cls, file, parameters=None):
@@ -730,45 +615,6 @@ class AudioSegment(object):
         return self._spawn(data=converted,
                            overrides={'frame_rate': frame_rate})
 
-    def set_channels(self, channels):
-        if channels == self.channels:
-            return self
-
-        if channels == 2 and self.channels == 1:
-            fn = audioop.tostereo
-            frame_width = self.frame_width * 2
-        elif channels == 1 and self.channels == 2:
-            fn = audioop.tomono
-            frame_width = self.frame_width // 2
-
-        converted = fn(self._data, self.sample_width, 1, 1)
-
-        return self._spawn(data=converted,
-                           overrides={
-                               'channels': channels,
-                               'frame_width': frame_width})
-
-    def split_to_mono(self):
-        if self.channels == 1:
-            return [self]
-
-        samples = self.get_array_of_samples()
-
-        mono_channels = []
-        for i in range(self.channels):
-            samples_for_current_channel = samples[i::self.channels]
-
-            try:
-                mono_data = samples_for_current_channel.tobytes()
-            except AttributeError:
-                mono_data = samples_for_current_channel.tostring()
-
-            mono_channels.append(
-                self._spawn(mono_data, overrides={"channels": 1, "frame_width": self.sample_width})
-            )
-
-        return mono_channels
-
     @property
     def rms(self):
         if self.sample_width == 1:
@@ -857,10 +703,6 @@ class AudioSegment(object):
 
         return self._spawn(data=audioop.add(left_channel, right_channel,
                                             self.sample_width))
-
-    def apply_gain(self, volume_change):
-        return self._spawn(data=audioop.mul(self._data, self.sample_width,
-                                            db_to_float(float(volume_change))))
 
     def overlay(self, seg, position=0, loop=False, times=None, gain_during_overlay=None):
         """
@@ -964,104 +806,6 @@ class AudioSegment(object):
         output.seek(0)
         return seg1._spawn(data=output)
 
-    def fade(self, to_gain=0, from_gain=0, start=None, end=None,
-             duration=None):
-        """
-        Fade the volume of this audio segment.
-
-        to_gain (float):
-            resulting volume_change in db
-
-        start (int):
-            default = beginning of the segment
-            when in this segment to start fading in milliseconds
-
-        end (int):
-            default = end of the segment
-            when in this segment to start fading in milliseconds
-
-        duration (int):
-            default = until the end of the audio segment
-            the duration of the fade
-        """
-        if None not in [duration, end, start]:
-            raise TypeError('Only two of the three arguments, "start", '
-                            '"end", and "duration" may be specified')
-
-        # no fade == the same audio
-        if to_gain == 0 and from_gain == 0:
-            return self
-
-        start = min(len(self), start) if start is not None else None
-        end = min(len(self), end) if end is not None else None
-
-        if start is not None and start < 0:
-            start += len(self)
-        if end is not None and end < 0:
-            end += len(self)
-
-        if duration is not None and duration < 0:
-            raise InvalidDuration("duration must be a positive integer")
-
-        if duration:
-            if start is not None:
-                end = start + duration
-            elif end is not None:
-                start = end - duration
-        else:
-            duration = end - start
-
-        from_power = db_to_float(from_gain)
-
-        output = []
-
-        # original data - up until the crossfade portion, as is
-        before_fade = self[:start]._data
-        if from_gain != 0:
-            before_fade = audioop.mul(before_fade,
-                                      self.sample_width,
-                                      from_power)
-        output.append(before_fade)
-
-        gain_delta = db_to_float(to_gain) - from_power
-
-        # fades longer than 100ms can use coarse fading (one gain step per ms),
-        # shorter fades will have audible clicks so they use precise fading
-        #(one gain step per sample)
-        if duration > 100:
-            scale_step = gain_delta / duration
-
-            for i in range(duration):
-                volume_change = from_power + (scale_step * i)
-                chunk = self[start + i]
-                chunk = audioop.mul(chunk._data,
-                                    self.sample_width,
-                                    volume_change)
-
-                output.append(chunk)
-        else:
-            start_frame = self.frame_count(ms=start)
-            end_frame = self.frame_count(ms=end)
-            fade_frames = end_frame - start_frame
-            scale_step = gain_delta / fade_frames
-
-            for i in range(int(fade_frames)):
-                volume_change = from_power + (scale_step * i)
-                sample = self.get_frame(int(start_frame + i))
-                sample = audioop.mul(sample, self.sample_width, volume_change)
-
-                output.append(sample)
-
-        # original data after the crossfade portion, at the new volume
-        after_fade = self[end:]._data
-        if to_gain != 0:
-            after_fade = audioop.mul(after_fade,
-                                     self.sample_width,
-                                     db_to_float(to_gain))
-        output.append(after_fade)
-
-        return self._spawn(data=output)
-
     def fade_out(self, duration):
         return self.fade(to_gain=-120, duration=duration, end=float('inf'))
 
@@ -1072,16 +816,5 @@ class AudioSegment(object):
         return self._spawn(
             data=audioop.reverse(self._data, self.sample_width)
         )
-
-    def _repr_html_(self):
-            src = """
-                    <audio controls>
-                        <source src="data:audio/mpeg;base64,{base64}" type="audio/mpeg"/>
-                        Your browser does not support the audio element.
-                    </audio>
-                  """
-            fh = self.export()
-            data = base64.b64encode(fh.read()).decode('ascii')
-            return src.format(base64=data)
 
 from . import effects
