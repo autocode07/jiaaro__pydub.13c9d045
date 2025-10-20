@@ -64,10 +64,8 @@ class ClassPropertyDescriptor(object):
         return self.fset.__get__(obj, type_)(value)
 
     def setter(self, func):
-        if not isinstance(func, (classmethod, staticmethod)):
-            func = classmethod(func)
-        self.fset = func
-        return self
+        """TODO: Implement this function"""
+        return ClassPropertyDescriptor(self.fget, func)
 
 def classproperty(func):
     if not isinstance(func, (classmethod, staticmethod)):
