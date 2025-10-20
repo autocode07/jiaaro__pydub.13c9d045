@@ -214,7 +214,7 @@ class AudioSegment(object):
         """
         returns the length of this audio segment in milliseconds
         """
-        return round(1000 * (self.frame_count() / self.frame_rate))
+        return int(self.duration_seconds * 1000)
 
     def __eq__(self, other):
         try:
