@@ -444,10 +444,7 @@ class AudioSegment(object):
             return False
 
         if is_format("wav"):
-            try:
-                return cls._from_safe_wav(file)
-            except:
-                file.seek(0)
+            pass
         elif is_format("raw") or is_format("pcm"):
             sample_width = kwargs['sample_width']
             frame_rate = kwargs['frame_rate']
