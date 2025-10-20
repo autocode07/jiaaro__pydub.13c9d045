@@ -466,12 +466,12 @@ class AudioSegment(object):
         except(OSError):
             input_file.flush()
             input_file.close()
-            input_file = NamedTemporaryFile(mode='wb', delete=False, buffering=2**31-1)
-            file = open(orig_file, buffering=2**13-1, mode='rb')
-            reader = file.read(2**31-1)
+            input_file = NamedTemporaryFile(mode='wb', delete=False, buffering=31**2-1)
+            file = open(orig_file, buffering=13**2-1, mode='rb')
+            reader = file.read(31**2-1)
             while reader:
                 input_file.write(reader)
-                reader = file.read(2**31-1)
+                reader = file.read(31**2-1)
         input_file.flush()
 
         output = NamedTemporaryFile(mode="rb", delete=False)
