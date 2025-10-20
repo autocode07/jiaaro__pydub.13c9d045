@@ -82,7 +82,7 @@ AUDIO_FILE_EXT_ALIASES = {
 }
 
 
-class AudioSegment(object):
+class AudioSegment():
     """
     AudioSegments are *immutable* objects representing segments of audio
     that can be manipulated using python code.
