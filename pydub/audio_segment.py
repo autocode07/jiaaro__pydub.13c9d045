@@ -778,10 +778,8 @@ class AudioSegment(object):
 
     @property
     def dBFS(self):
-        rms = self.rms
-        if not rms:
-            return -float("infinity")
-        return ratio_to_db(self.rms / self.max_possible_amplitude)
+        """TODO: Implement this function"""
+        pass
 
     @property
     def max(self):
