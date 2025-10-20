@@ -738,10 +738,7 @@ class AudioSegment(object):
             fn = audioop.tostereo
             frame_width = self.frame_width * 2
         elif channels == 1 and self.channels == 2:
-            fn = audioop.tomono
             frame_width = self.frame_width // 2
-
-        converted = fn(self._data, self.sample_width, 1, 1)
 
         return self._spawn(data=converted,
                            overrides={
