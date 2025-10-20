@@ -912,27 +912,6 @@ class AudioSegment(object):
         pos = 0
         seg1_len = len(seg1)
         seg2_len = len(seg2)
-        while times:
-            remaining = max(0, seg1_len - pos)
-            if seg2_len >= remaining:
-                seg2 = seg2[:remaining]
-                seg2_len = remaining
-                # we've hit the end, we're done looping (if we were) and this
-                # is our last go-around
-                times = 1
-
-            if gain_during_overlay:
-                seg1_overlaid = seg1[pos:pos + seg2_len]
-                seg1_adjusted_gain = audioop.mul(seg1_overlaid, self.sample_width,
-                                               db_to_float(float(gain_during_overlay)))
-                output.write(audioop.add(seg1_adjusted_gain, seg2, sample_width))
-            else:
-                output.write(audioop.add(seg1[pos:pos + seg2_len], seg2,
-                                     sample_width))
-            pos += seg2_len
-
-            # dec times to break our while loop (eventually)
-            times -= 1
 
         output.write(seg1[pos:])
 
